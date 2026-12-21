@@ -1,0 +1,182 @@
+.fileDialog {
+  max-width: min(648px, 94vw);
+}
+.fileDialog:has(.csvPreview) {
+  max-width: min(840px, 94vw);
+  max-height: 92dvh;
+}
+.fileRow,
+.csvFile,
+.csvTools label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.fileRow > button:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.fileRow > button.fileStats {
+  color: var(--accent);
+  font-size: 12px;
+  gap: 6px;
+  flex: none;
+}
+.fileRow .lucide-file-spreadsheet,
+.csvFile svg {
+  color: var(--valid);
+}
+.fileDialog .aChoices {
+  scrollbar-width: thin;
+}
+.csvPreview {
+  font-size: 13px;
+}
+.csvPreview > .center {
+  gap: 12px;
+  color: var(--secondary);
+  min-height: 140px;
+}
+.csvPreview [role="alert"] {
+  color: var(--failed);
+  margin: 12px 0;
+}
+.csvFile {
+  font-weight: 560;
+  font-size: 15px;
+  margin: 12px 0 4px;
+}
+.csvCaption {
+  font-size: 12px;
+  margin: 8px 0;
+  color: var(--muted);
+}
+.csvCaption b {
+  font-size: 13px;
+  color: var(--secondary);
+}
+.csvPreview .rTableScroll {
+  max-height: 23dvh;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.csvPreview .rTableScroll td,
+.csvPreview .rTableScroll th {
+  padding: 7px 12px;
+  max-width: 260px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.csvPreview .rTableScroll [aria-selected="true"] {
+  background: var(--soft);
+  color: var(--accent);
+}
+.csvPreview th button {
+  min-height: 20px;
+  max-width: 230px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  vertical-align: middle;
+}
+.csvPreview th button:hover {
+  color: var(--accent);
+}
+.csvTools {
+  margin: 18px 0 10px;
+  font-weight: 560;
+}
+.csvTools select {
+  max-width: min(46vw, 310px);
+  font-weight: 460;
+}
+.csvStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+  border-radius: 10px;
+  background: var(--shade);
+  padding: 12px 16px;
+  margin: 10px 0 14px;
+}
+.csvStats > div {
+  min-width: 72px;
+}
+.csvStats dt {
+  font-size: 12px;
+  color: var(--secondary);
+}
+.csvStats dd {
+  font-weight: 620;
+  font-size: 17px;
+  margin-top: 2px;
+}
+.csvRanks {
+  max-height: 18dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.csvRanks li {
+  display: grid;
+  grid-template-columns: minmax(70px, 29%) 1fr 54px;
+  align-items: center;
+  gap: 15px;
+  font-size: 12px;
+  line-height: 2.45;
+}
+.csvRanks li > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.csvRanks li > i {
+  display: block;
+  height: 7px;
+  background: var(--shade);
+  border-radius: 8px;
+}
+.csvRanks li > i b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4585f5, #7064ef);
+}
+.csvRanks strong {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding-right: 7px;
+}
+@media (max-width: 620px) {
+  .fileDialog > div {
+    padding: 16px;
+  }
+  .fileRow {
+    gap: 0;
+  }
+  .fileRow > button.fileStats {
+    padding-inline: 5px;
+  }
+  .csvTools label {
+    gap: 6px;
+  }
+  .csvTools select {
+    max-width: 38vw;
+    padding-inline: 4px;
+  }
+  .csvTools .rExport {
+    padding-inline: 4px;
+  }
+  .csvStats {
+    padding: 10px 12px;
+    gap: 10px 18px;
+  }
+  .csvStats dd {
+    font-size: 15px;
+  }
+  .csvRanks li {
+    grid-template-columns: minmax(70px, 38%) 1fr 45px;
+    gap: 7px;
+  }
+}

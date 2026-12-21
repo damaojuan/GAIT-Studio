@@ -1,0 +1,6 @@
+{
+  "appworld": {
+    "python": "/absolute/path/to/venv/bin/python",
+    "root": "/absolute/path/to/appworld"
+  }
+}
