@@ -41,6 +41,8 @@
 !/docs/assets/studio.svg
 !/docs/assets/query-zh.svg
 !/docs/assets/query-en.svg
+!/docs/assets/granularity-zh.svg
+!/docs/assets/granularity-en.svg
 
 # Machine-specific files, credentials and local data
 .env*

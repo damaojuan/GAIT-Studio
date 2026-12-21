@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 164" width="760" height="164" role="img" aria-labelledby="title desc">
+  <title id="title">执行粒度的双向切换</title>
+  <desc id="desc">五项操作一起执行，前两项已完成，第三项超时。单独核验第三项，确认已生效后，只合并余下两项。</desc>
+  <style>
+    .panel { fill: #f5f8ff }
+    .title { fill: #152e60 }
+    .note { fill: #425c82 }
+    .arrow { stroke: #7291c8 }
+    .group { fill: #e4edff; stroke: #5384f7; stroke-width: 2.4 }
+    .done { fill: #08816e }
+    .question { fill: #ffda88 }
+    .waiting { fill: #713a00 }
+    .todo { fill: #fff; stroke: #a7bddf; stroke-width: 1.6 }
+    .future { fill: #3d5580 }
+    .action { fill: #325edb }
+    .white { fill: #fff }
+    @media (prefers-color-scheme: dark) {
+      .panel { fill: #15243e }
+      .title { fill: #f2f6ff }
+      .note { fill: #c4d6f5 }
+      .arrow { stroke: #8ca9dc }
+      .group { fill: #173a74; stroke: #7ba6ff }
+      .done { fill: #0a8977 }
+      .todo { fill: #243959; stroke: #6b8dbf }
+      .future { fill: #d6e4ff }
+      .action { fill: #4069ed }
+    }
+  </style>
+  <rect class="panel" width="760" height="164" rx="14"/>
+  <path class="arrow" d="M239 82h26m-10-10 10 10-10 10M495 82h26m-10-10 10 10-10 10" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <g text-anchor="middle" font-family="Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <g transform="translate(124 82)">
+      <text y="-42" class="title" font-weight="700" font-size="25">批量执行</text>
+      <rect class="group" x="-102" y="-23" width="204" height="46" rx="13"/>
+      <g transform="translate(-80 0)"><circle class="done" r="14"/><path d="m-6.5.1 4.5 4.7L6.5-5" fill="none" stroke="white" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g transform="translate(-40 0)"><circle class="done" r="14"/><path d="m-6.5.1 4.5 4.7L6.5-5" fill="none" stroke="white" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g transform="translate(0 0)"><circle class="question" r="14"/><text class="waiting" y="7" font-size="20" font-weight="700">?</text></g>
+      <g transform="translate(40 0)"><circle class="todo" r="14"/><text class="future" y="7" font-size="20" font-weight="700">4</text></g>
+      <g transform="translate(80 0)"><circle class="todo" r="14"/><text class="future" y="7" font-size="20" font-weight="700">5</text></g>
+      <text y="59" class="note" font-size="21">第 3 项超时</text>
+    </g>
+    <g transform="translate(380 82)">
+      <text y="-42" class="title" font-weight="700" font-size="25">局部核验</text>
+      <rect class="group" x="-21" y="-23" width="42" height="46" rx="13"/>
+      <g transform="translate(-80 0)"><circle class="done" r="14"/><path d="m-6.5.1 4.5 4.7L6.5-5" fill="none" stroke="white" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g transform="translate(-40 0)"><circle class="done" r="14"/><path d="m-6.5.1 4.5 4.7L6.5-5" fill="none" stroke="white" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g transform="translate(0 0)"><circle class="question" r="14"/><text class="waiting" y="7" font-size="20" font-weight="700">?</text></g>
+      <g transform="translate(40 0)"><circle class="todo" r="14"/><text class="future" y="7" font-size="20" font-weight="700">4</text></g>
+      <g transform="translate(80 0)"><circle class="todo" r="14"/><text class="future" y="7" font-size="20" font-weight="700">5</text></g>
+      <text y="59" class="note" font-size="21">只核对第 3 项</text>
+    </g>
+    <g transform="translate(636 82)">
+      <text y="-42" class="title" font-weight="700" font-size="25">合并收尾</text>
+      <rect class="group" x="20" y="-23" width="82" height="46" rx="13"/>
+      <g transform="translate(-80 0)"><circle class="done" r="14"/><path d="m-6.5.1 4.5 4.7L6.5-5" fill="none" stroke="white" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g transform="translate(-40 0)"><circle class="done" r="14"/><path d="m-6.5.1 4.5 4.7L6.5-5" fill="none" stroke="white" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g transform="translate(0 0)"><circle class="done" r="14"/><path d="m-6.5.1 4.5 4.7L6.5-5" fill="none" stroke="white" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <g transform="translate(40 0)"><circle class="action" r="14"/><text class="white" y="7" font-size="20" font-weight="700">4</text></g>
+      <g transform="translate(80 0)"><circle class="action" r="14"/><text class="white" y="7" font-size="20" font-weight="700">5</text></g>
+      <text y="59" class="note" font-size="21">第 4、5 项一起做</text>
+    </g>
+  </g>
+</svg>
