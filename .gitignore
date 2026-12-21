@@ -38,6 +38,9 @@
 !/docs/assets/
 /docs/assets/*
 !/docs/assets/*.png
+!/docs/assets/studio.svg
+!/docs/assets/query-zh.svg
+!/docs/assets/query-en.svg
 
 # Machine-specific files, credentials and local data
 .env*
