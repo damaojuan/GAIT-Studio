@@ -1,0 +1,6 @@
+# Separate GPU environment. Install a CUDA build of PyTorch first.
+transformers==4.57.6
+peft==0.21.2
+accelerate==1.15.0
+bitsandbytes==0.50.2
+safetensors==0.8.0

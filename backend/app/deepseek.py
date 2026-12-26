@@ -1,4 +1,4 @@
-"""Paid executor for AppWorld only. The key stays in the API server."""
+"""Server-side DeepSeek executor for approved tasks. The key stays in the API server."""
 
 import json
 import os
@@ -16,18 +16,18 @@ class ProviderError(Exception):
     """A public status code only, never a request, key or provider body."""
 
 
-def available():
+def available(*, files=False):
     enabled = os.getenv("GAIT_DEEPSEEK")
     enabled = (
         enabled == "1"
         if enabled is not None
-        else runtime_config().get("deepseek") is True
+        else runtime_config().get("deepseek", files) is True
     )
     return enabled and bool(os.getenv("DEEPSEEK_API_KEY", "").strip())
 
 
-def complete(messages):
-    if not available():
+def complete(messages, *, model=MODEL, files=False):
+    if not available(files=files) or model not in (MODEL, "deepseek-v4-pro"):
         raise ProviderError("deepseek_unavailable")
     key = os.environ["DEEPSEEK_API_KEY"].strip()
     text = json.dumps(messages, ensure_ascii=False)
@@ -38,7 +38,7 @@ def complete(messages):
             URL,
             headers={"Authorization": "Bearer " + key},
             json={
-                "model": MODEL,
+                "model": model,
                 "messages": messages,
                 "response_format": {"type": "json_object"},
                 "thinking": {"type": "disabled"},
@@ -64,7 +64,7 @@ def complete(messages):
         if (
             not isinstance(content, str)
             or not content.strip()
-            or key in content
+            or sensitive(content)
             or type(tokens) is not int
             or tokens < 0
         ):

@@ -148,6 +148,16 @@ export function reviewText(t: Locales, r: Thread) {
           .filter(Boolean)
           .join(" · "),
       );
+      if (e.decision)
+        text.push(
+          "GAIT · " +
+            t(e.decision.category) +
+            " → " +
+            t(e.decision.action) +
+            " (" +
+            e.decision.source +
+            ")",
+        );
       if (problem(e)) text.push(guidance(t, e));
     } else if (e.type === "notice") text.push(stateName(t, e.text));
   }

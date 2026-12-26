@@ -112,27 +112,43 @@ function Metrics({ r }: { r: Thread }) {
         tools.filter((e) => e.side === "write" && e.state === "valid").length,
       ),
     ],
-    [Blocks, t("模型调用", "Model calls"), r.calls ? num(r.calls) : "—"],
+    [Blocks, t("主模型调用", "Planner calls"), r.calls ? num(r.calls) : "—"],
     [ChartNoAxesColumn, "Tokens", r.tokens ? num(r.tokens) : "—"],
   ];
   return (
-    <dl className="rMetrics">
-      {cells.map(([Icon, label, value]) => (
-        <div key={label}>
-          <dt>
-            <Icon size={15} />
-            {label}
-          </dt>
-          <dd>{value}</dd>
+    <>
+      <dl className="rMetrics">
+        {cells.map(([Icon, label, value]) => (
+          <div key={label}>
+            <dt>
+              <Icon size={15} />
+              {label}
+            </dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {tools.some((row) => row.decision) && (
+        <div className="gRecap">
+          <Layers3 size={14} /> GAIT 7B · {t("实际推理", "Decisions")}{" "}
+          {
+            tools
+              .flatMap((row) => [row.prior_decision, row.decision])
+              .filter((d) => d?.source === "controller").length
+          }
+          {tools.some((row) => row.decision?.source === "fallback") && (
+            <strong>{t("有规则回退", "Fallback used")}</strong>
+          )}
         </div>
-      ))}
-    </dl>
+      )}
+    </>
   );
 }
 
 function Step({ row, id }: { row: Row; id: string }) {
   const t = useText(),
-    issue = problem(row);
+    issue = problem(row),
+    d = row.decision;
   return (
     <details
       id={"event-" + id + "-" + row.seq}
@@ -156,6 +172,16 @@ function Step({ row, id }: { row: Row; id: string }) {
             <strong>{toolName(t, row)}</strong>
             <code>{target(row)}</code>
           </div>
+          {d && (
+            <p className="rDecision">
+              <Layers3 size={13} /> {t(d.category)} → {t(d.action)} ·{" "}
+              {d.source === "controller"
+                ? "GAIT 7B"
+                : d.source === "rules"
+                  ? t("规则", "Rules")
+                  : t("规则接管", "Fallback")}
+            </p>
+          )}
         </div>
         <span>
           {row.state === "rejected"
@@ -270,8 +296,8 @@ function ExportReview({ records }: { records: Thread[] }) {
         <Modal title={label} close={() => exportReview(false)}>
           <p>
             {t(
-              "文本文件包含所选会话的全部指令、回答、工具状态和接口名。省略具体参数、工具原始返回和审批内容。分享前请检查私人信息。",
-              "The text file includes all prompts, answers, tool statuses and API names in the selected chats. It omits tool arguments, raw outputs and approval details. Check for private information before sharing.",
+              "文本文件包含所选会话的全部指令、回答、工具状态、接口名和 GAIT 决策。省略具体参数、工具原始返回和审批内容。分享前请检查私人信息。",
+              "The text file includes all prompts, answers, tool statuses, API names and GAIT decisions in the selected chats. It omits tool arguments, raw outputs and approval details. Check for private information before sharing.",
             )}
           </p>
           <div className="row justify-end">
@@ -681,8 +707,8 @@ export default function Review() {
                     "Try another search or clear your filters.",
                   )
                 : t(
-                    "在会话里发出第一条指令，就能在这里查看工具调用、写入记录和回答。",
-                    "Send a task to see its tool calls, writes and replies here.",
+                    "在会话里发出第一条指令，就能在这里查看工具结果和 GAIT 决策。",
+                    "Send your first instruction to inspect tool results and GAIT decisions here.",
                   )}
             </p>
             {!all.length && (

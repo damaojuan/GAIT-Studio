@@ -19,6 +19,8 @@ export default defineConfig({
     env: {
       GAIT_DEEPSEEK: "0",
       DEEPSEEK_API_KEY: "",
+      OPENAI_API_KEY: "",
+      GAIT_CLOUD_FILES: "0",
       GAIT_APPWORLD: "0",
       GAIT_RUNTIME_CONFIG: process.env.GAIT_TEST_WSL === "1" ? "local" : "off",
       GAIT_STUDIO_DATABASE_URL: "sqlite:///outputs/test-studio.db",

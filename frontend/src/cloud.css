@@ -1,0 +1,156 @@
+.fileModel small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.fileModel:disabled {
+  opacity: 0.62;
+}
+.providerSetup,
+.shareDialog {
+  font-size: 13px;
+}
+.providerSetup {
+  color: var(--secondary);
+  padding: 5px 10px;
+}
+.providerSetup summary,
+.providerSetup > div,
+.shareTitle,
+.shareLine,
+.shareFiles li,
+.shareRules div,
+.shareActions {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.providerSetup summary {
+  list-style: none;
+  cursor: pointer;
+  color: var(--accent);
+}
+.providerSetup[open] summary svg {
+  transform: rotate(90deg);
+}
+.providerSetup p {
+  margin: 8px 0;
+}
+.providerSetup code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.shareDialog {
+  width: min(94vw, 550px);
+  max-height: 92dvh;
+  overflow: auto;
+}
+.shareTitle {
+  font-size: 15px;
+  color: var(--accent);
+}
+.shareTitle > span {
+  font-size: 12px;
+  border-radius: 6px;
+  color: var(--warn);
+  background: var(--warnBg);
+  padding: 3px 7px;
+  margin-left: auto;
+}
+.shareRequest p,
+.noInputs {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 6px;
+  color: var(--secondary);
+  max-height: 115px;
+  overflow: auto;
+}
+.shareLine {
+  justify-content: space-between;
+}
+.shareLine button {
+  color: var(--accent);
+}
+.shareFiles {
+  max-height: 140px;
+  overflow: auto;
+  padding: 6px 10px;
+  margin-top: 8px;
+  background: var(--shade);
+  border-radius: 10px;
+}
+.shareFiles li {
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+.shareFiles li > svg,
+.shareRules svg {
+  flex: none;
+  color: var(--valid);
+}
+.shareRules {
+  color: var(--secondary);
+  line-height: 1.65;
+}
+.shareRules div {
+  align-items: flex-start;
+  margin-top: 7px;
+}
+.shareRules p {
+  margin-bottom: 6px;
+}
+.shareRules svg {
+  margin-top: 3px;
+}
+.shareActions {
+  justify-content: flex-end;
+  border-top: 1px solid var(--bound);
+  padding-top: 15px;
+  flex-wrap: wrap;
+}
+@media (max-width: 520px) {
+  .shareDialog > div {
+    padding: 16px;
+  }
+  .shareActions button.btn {
+    padding: 0 10px;
+  }
+}
+
+.shareBanner {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--secondary);
+  font-size: 12px;
+  margin: 0 5px 10px;
+}
+.shareBanner svg {
+  color: var(--accent);
+  flex: none;
+}
+
+.shareSuggested {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 12px;
+}
+.shareSuggested small {
+  width: 100%;
+  font-size: 12px;
+  color: var(--secondary);
+}
+.shareSuggested button {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  border: 1px solid var(--bound);
+  color: var(--accent);
+  border-radius: 8px;
+  padding: 5px 9px;
+}
+.shareSuggested button:hover {
+  background: var(--shade);
+}

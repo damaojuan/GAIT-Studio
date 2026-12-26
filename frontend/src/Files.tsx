@@ -1,3 +1,4 @@
+import { PreviewPane } from "./Native";
 import { useState, useRef, useEffect } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -15,7 +16,13 @@ import { Button } from "./ui";
 import { downloadFile, rowsCsv } from "./results";
 import "./files.css";
 
-type FileProps = { space: string; choose: (path: string) => void };
+type FileProps = {
+  space: string;
+  choose: (path: string) => void;
+  attached: string[];
+  sheets: Record<string, string>;
+  attach: (paths: string[], sheets?: Record<string, string>) => void;
+};
 
 export function Frequencies({ top }: { top: [string, number][] }) {
   const highest = Math.max(1, ...top.map(([, value]) => value));
@@ -39,7 +46,7 @@ function Preview({
   path,
   choose,
   back,
-}: FileProps & { path: string; back: () => void }) {
+}: Pick<FileProps, "space" | "choose"> & { path: string; back: () => void }) {
   const t = useText();
   const [column, setColumn] = useState(0);
   const result = useQuery({
@@ -229,7 +236,22 @@ function Preview({
     </div>
   );
 }
-export default function Files({ space, choose }: FileProps) {
+export default function Files({
+  space,
+  choose,
+  attached,
+  attach,
+  sheets,
+}: FileProps) {
+  const [picked, setPicked] = useState<string[]>(attached);
+  const toggle = (path: string) =>
+    setPicked((list) =>
+      list.includes(path)
+        ? list.filter((name) => name !== path)
+        : list.length < 8
+          ? [...list, path]
+          : list,
+    );
   const t = useText(),
     [filter, set] = useState(""),
     [preview, view] = useState("");
@@ -243,13 +265,39 @@ export default function Files({ space, choose }: FileProps) {
     paths.data?.filter((p) =>
       p.toLowerCase().includes(filter.toLowerCase().trim()),
     ) || [];
+  if (preview && /\.(docx|pdf|xlsx)$/i.test(preview)) {
+    return (
+      <PreviewPane
+        path={preview}
+        key={preview}
+        space={space}
+        initial={sheets[preview]}
+        back={() => view("")}
+        attach={(sheet) => {
+          if (picked.length >= 8 && !picked.includes(preview)) {
+            view("");
+            return;
+          }
+          attach(
+            picked.includes(preview) ? picked : [...picked, preview],
+            sheet ? { ...sheets, [preview]: sheet } : sheets,
+          );
+        }}
+      />
+    );
+  }
   if (preview)
     return (
       <Preview
         key={preview}
         path={preview}
         space={space}
-        choose={choose}
+        choose={(path) => {
+          if (!picked.length) choose(path);
+          else if (picked.includes(path) || picked.length < 8)
+            attach(picked.includes(path) ? picked : [...picked, path]);
+          else view("");
+        }}
         back={() => view("")}
       />
     );
@@ -268,20 +316,40 @@ export default function Files({ space, choose }: FileProps) {
           onChange={(e) => set(e.target.value)}
         />
       </div>
+      <div className="taskPickInfo">
+        <span>
+          {t(
+            "勾选多份文件一起处理，按选择顺序比较。",
+            "Check files to work across them in selection order.",
+          )}
+        </span>
+        <strong>{picked.length} / 8</strong>
+      </div>
       <div className="aChoices">
         {matches.map((p) => {
           const csv = /\.csv$/i.test(p),
-            Icon = csv ? FileSpreadsheet : FileText;
+            office = /\.(docx|pdf|xlsx)$/i.test(p),
+            Icon = csv || /\.xlsx$/i.test(p) ? FileSpreadsheet : FileText;
           return (
             <div key={p} className="fileRow">
-              <button onClick={() => choose(p)}>
+              <input
+                type="checkbox"
+                aria-label={t("选择 ", "Select ") + p}
+                checked={picked.includes(p)}
+                disabled={picked.length >= 8 && !picked.includes(p)}
+                onChange={() => toggle(p)}
+              />
+              <button
+                className="pickName"
+                onClick={() => (picked.length ? toggle(p) : choose(p))}
+              >
                 <Icon size={16} />
                 {p}
               </button>
-              {csv && (
+              {(csv || office) && (
                 <button onClick={() => view(p)} className="fileStats" title={p}>
                   <ChartNoAxesColumn size={16} />
-                  {t("预览统计", "Inspect CSV")}
+                  {csv ? t("预览统计", "Inspect CSV") : t("预览", "Preview")}
                 </button>
               )}
             </div>
@@ -295,6 +363,22 @@ export default function Files({ space, choose }: FileProps) {
           !matches.length && <p>{t("没有匹配的文件", "No matching files")}</p>
         )}
       </div>
+      {(picked.length > 0 || attached.length > 0) && (
+        <div className="taskPickBar">
+          <div>
+            {picked.map((name, i) => (
+              <button key={name} title={name} onClick={() => toggle(name)}>
+                {i + 1} · {name.split("/").at(-1)} ×
+              </button>
+            ))}
+          </div>
+          <Button variant="primary" onClick={() => attach(picked)}>
+            {picked.length
+              ? t("添加所选文件", "Attach files")
+              : t("移除选择", "Clear selection")}
+          </Button>
+        </div>
+      )}
     </>
   );
 }

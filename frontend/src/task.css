@@ -1,0 +1,486 @@
+/* Local task controls use the workspace palette in either theme. */
+.aBar .taskSwitch,
+.taskInputs,
+.taskInputs > span,
+.taskPickInfo,
+.taskPickBar,
+.taskPickBar > div,
+.taskPlan summary,
+.taskPlan li button,
+.taskResume,
+.taskResultTop,
+.taskResult button,
+.taskSources,
+.taskSources > div,
+.taskSources summary,
+.taskReport,
+.taskFacts,
+.taskFacts > span,
+.taskReceipt {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+.aBar .taskSwitch {
+  border-radius: 8px;
+  font-size: 13px;
+  padding: 5px 8px;
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.aBar .taskSwitch.isPlanned {
+  background: var(--soft);
+  color: var(--accent);
+}
+.taskInputs {
+  gap: 6px;
+  flex-wrap: wrap;
+  max-height: 94px;
+  overflow: auto;
+  padding: 2px;
+  margin-bottom: 8px;
+  scrollbar-width: thin;
+}
+.aUser .taskInputs {
+  justify-content: flex-end;
+}
+.taskInputs > span,
+.taskPickBar > div > button {
+  background: var(--shade);
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--bound);
+  max-width: min(300px, 100%);
+  color: var(--secondary);
+  gap: 5px;
+}
+.taskInputs b,
+.taskPickBar > div > button,
+.taskPlan li button > span,
+.fileRow .pickName {
+  font-weight: 480;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.taskInputs svg,
+.taskInputs small {
+  color: var(--accent);
+}
+.taskInputs button {
+  height: 20px;
+  width: 20px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.taskInputs button:hover,
+.taskPickBar > div > button:hover {
+  background: var(--hover);
+  border-radius: 6px;
+}
+.fileDialog .fileRow > input[type="checkbox"] {
+  flex: none;
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  margin-left: 8px;
+  cursor: pointer;
+}
+.fileDialog .fileRow .pickName {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.fileRow:has(input:checked) {
+  background: var(--soft);
+  border-radius: 9px;
+}
+.taskPickInfo {
+  font-size: 12px;
+  color: var(--sub);
+  justify-content: space-between;
+}
+.taskPickInfo strong {
+  color: var(--accent);
+  white-space: nowrap;
+}
+.taskPickBar {
+  border-top: 1px solid var(--bound);
+  padding-top: 12px;
+  justify-content: space-between;
+}
+.taskPickBar > div {
+  flex-wrap: wrap;
+  overflow-y: auto;
+  max-height: 80px;
+  gap: 4px;
+}
+.fileDialog:has(.taskPickBar) .aChoices {
+  max-height: 40dvh;
+}
+.taskPlan,
+.taskResult,
+.taskReceipt {
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--bound);
+  margin: 6px 0;
+  min-width: 0;
+  font-size: 13px;
+}
+.taskPlan summary,
+.taskSources summary {
+  list-style: none;
+  cursor: pointer;
+}
+.taskPlan summary::-webkit-details-marker,
+.taskSources summary::-webkit-details-marker {
+  display: none;
+}
+.taskPlan summary {
+  padding: 12px 15px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.taskPlan summary > svg:first-child {
+  color: var(--accent);
+}
+.taskPlan summary > strong {
+  margin-right: auto;
+  color: var(--ink);
+  font-weight: 580;
+}
+.taskPlan[open] .taskArrow {
+  transform: rotate(180deg);
+}
+.taskProgress {
+  display: flex;
+  gap: 3px;
+  width: clamp(40px, 18%, 132px);
+  overflow: hidden;
+}
+.taskProgress i {
+  height: 4px;
+  flex: 1;
+  min-width: 2px;
+  background: var(--bound);
+  border-radius: 4px;
+}
+.taskProgress .valid {
+  background: var(--valid);
+}
+.taskProgress .failed,
+.taskProgress .invalidated {
+  background: var(--warn);
+}
+.taskProgress .running {
+  background: var(--accent);
+}
+.taskPlan ol {
+  padding: 0 8px 8px;
+}
+.taskPlan li button {
+  width: 100%;
+  text-align: left;
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.taskPlan li button:not(:disabled):hover {
+  background: var(--shade);
+}
+.taskPlan li button b {
+  font-weight: 520;
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.taskPlan li button > span {
+  margin-right: auto;
+}
+.taskPlan small {
+  white-space: nowrap;
+}
+.taskIcon.valid,
+.taskReceipt > svg {
+  color: var(--valid);
+}
+.taskIcon.running,
+.taskPlan li button small:first-of-type:not(:last-child) {
+  color: var(--accent);
+}
+.taskIcon.failed,
+.taskIcon.invalidated {
+  color: var(--warn);
+}
+.taskProblem {
+  color: var(--warn);
+  padding: 0 15px 14px;
+  overflow-wrap: anywhere;
+}
+.taskResume {
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--secondary);
+  padding: 6px 0 11px;
+}
+.taskResume button {
+  color: var(--accent);
+  flex: none;
+}
+.taskResult {
+  overflow: hidden;
+  box-shadow: var(--elev);
+}
+.taskResultTop {
+  padding: 12px 16px 10px;
+}
+.taskResultTop > svg,
+.taskReport > svg:first-child {
+  color: var(--accent);
+}
+.taskResultTop > span {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.taskResultTop button,
+.taskSources button {
+  padding: 5px 7px;
+  border-radius: 6px;
+  color: var(--secondary);
+  font-weight: 550;
+  font-size: 12px;
+}
+.taskResultTop button:last-child {
+  color: var(--accent);
+  background: var(--soft);
+  padding: 6px 10px;
+}
+.taskResultTop button:hover,
+.taskReport:hover,
+.taskSources button:not(:disabled):hover {
+  background: var(--hover);
+}
+.taskFacts {
+  padding: 0 16px 14px;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.taskFacts > span {
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.taskFacts b {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  font-size: 16px;
+}
+.taskScroll {
+  overflow: auto;
+  scrollbar-width: thin;
+  max-height: 335px;
+}
+.taskScroll table {
+  width: 100%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.taskScroll th,
+.taskScroll td {
+  padding: 9px 16px;
+  border-top: 1px solid var(--bound);
+  text-align: left;
+  max-width: 420px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.taskScroll th {
+  position: sticky;
+  top: 0;
+  font-size: 12px;
+  font-weight: 540;
+  color: var(--secondary);
+  background: var(--shade);
+}
+.taskScroll tr:hover td {
+  background: var(--canvas);
+}
+.taskResult > p {
+  padding: 14px 16px;
+  color: var(--muted);
+  background: var(--shade);
+}
+.taskResult .aDiff {
+  margin: 0;
+  border-radius: 0;
+  max-height: 320px;
+  overflow: auto;
+}
+.taskSources {
+  justify-content: space-between;
+  border-top: 1px solid var(--bound);
+  padding: 9px 16px;
+  font-size: 12px;
+  color: var(--muted);
+  align-items: flex-start;
+}
+.taskSources details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.taskSources summary {
+  min-height: 25px;
+  color: var(--secondary);
+}
+.taskSources button:disabled {
+  opacity: 0.44;
+}
+.taskSources > div {
+  flex: none;
+}
+.taskReceipt {
+  padding: 14px 16px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.taskReceipt > div {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.taskReceipt small {
+  display: block;
+}
+.taskReceipt > p {
+  width: 100%;
+  color: var(--warn);
+}
+.taskFooter,
+.taskReuse {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.taskFooter {
+  margin: 2px 0 12px;
+}
+.taskReuse {
+  color: var(--secondary);
+  font-size: 13px;
+  border-radius: 10px;
+  padding: 9px;
+  gap: 5px;
+}
+.taskReuse:hover {
+  color: var(--ink);
+  background: var(--shade);
+}
+.taskFacts > span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.taskReport {
+  align-self: flex-start;
+  gap: 9px;
+  color: var(--ink);
+  border-radius: 10px;
+  border: 1px solid var(--bound);
+  font-size: 13px;
+  padding: 10px 14px;
+}
+.taskReport span {
+  color: var(--muted);
+  font-size: 12px;
+  margin-right: 10px;
+}
+@media (max-width: 720px) {
+  .aBar .taskSwitch span {
+    display: none;
+  }
+  .aBar .taskSwitch {
+    padding: 7px;
+  }
+  .fileDialog > div {
+    padding: 16px;
+  }
+  .taskPickBar {
+    gap: 8px;
+  }
+  .taskPickBar .btn {
+    padding: 0 9px;
+  }
+  .taskResultTop,
+  .taskSources {
+    padding-left: 11px;
+    padding-right: 11px;
+    gap: 6px;
+  }
+  .taskFacts {
+    padding: 0 11px 12px;
+    gap: 10px;
+  }
+  .taskScroll td,
+  .taskScroll th {
+    min-width: 80px;
+    padding: 8px 11px;
+  }
+  .taskResultTop > span {
+    font-size: 11px;
+  }
+  .taskInputs > span {
+    max-width: 100%;
+  }
+  .taskPlan li button {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .taskResume {
+    font-size: 12px;
+  }
+  .taskResume .btn {
+    padding: 0 10px;
+  }
+}
+@media (max-width: 420px) {
+  .aBar > .row {
+    gap: 3px;
+  }
+  .aBar .aModel {
+    max-width: 112px;
+  }
+  .taskPlan summary {
+    padding: 10px 11px;
+  }
+  .taskResultTop button:last-child {
+    padding: 5px 6px;
+    gap: 4px;
+  }
+}
+
+.taskDiff summary {
+  border-top: 1px solid var(--bound);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  color: var(--secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.taskDiff[open] summary svg {
+  transform: rotate(180deg);
+}
+.taskDiff summary:hover {
+  color: var(--ink);
+}

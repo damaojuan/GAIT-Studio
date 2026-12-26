@@ -513,6 +513,63 @@
   color: var(--valid);
   padding-top: 7px;
 }
+.decisionPeek {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--accent);
+  padding: 4px 9px;
+  margin: 2px 0 6px 22px;
+  background: var(--soft);
+  border-radius: 7px;
+  text-align: left;
+}
+.decisionPeek:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.policyView {
+  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 13px;
+  margin-bottom: 12px;
+}
+.policyView .between > span {
+  color: var(--secondary);
+}
+.policyResult {
+  font-weight: 650;
+  color: var(--accent);
+  margin: 5px 0 10px;
+  font-size: 14px;
+}
+.policyScore {
+  margin-bottom: 10px;
+}
+.policyScore > div + div {
+  background: var(--hover);
+  border-radius: 4px;
+  height: 5px;
+  margin-top: 4px;
+}
+.policyScore i {
+  display: block;
+  height: 5px;
+  border-radius: 4px;
+}
+.policyScore.blocked {
+  opacity: 0.7;
+}
+.aProof .policyView p {
+  margin: 6px 0;
+}
+.aProof .policyView small {
+  font-size: 11px;
+  color: var(--sub);
+}
 .aAction .aState.failed {
   color: var(--failed);
 }

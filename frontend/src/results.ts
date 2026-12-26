@@ -47,11 +47,12 @@ export function cell(value: unknown) {
   if (value == null) return "";
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 }
-function quoted(value: unknown) {
+function quoted(value: unknown, allowDecimals: boolean) {
   let text = cell(value);
   // CSV opened by a spreadsheet must treat untrusted titles as text.
   if (
     typeof value !== "number" &&
+    !(allowDecimals && /^-\d+(?:\.\d+)?$/.test(text)) &&
     /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/.test(text)
   )
     text = "'" + text;
@@ -77,8 +78,10 @@ export function collectionCsv(data: Collection) {
     ),
   ]);
 }
-export function rowsCsv(rows: unknown[][]) {
-  return rows.map((row) => row.map(quoted).join(",")).join("\r\n");
+export function rowsCsv(rows: unknown[][], allowDecimals = false) {
+  return rows
+    .map((row) => row.map((cell) => quoted(cell, allowDecimals)).join(","))
+    .join("\r\n");
 }
 export function downloadFile(name: string, data: string, type: string) {
   const url = URL.createObjectURL(new Blob([data], { type }));

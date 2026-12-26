@@ -1,9 +1,13 @@
-import { useEffect, useState, useRef, type ReactNode } from "react";
+import LocalTools from "./LocalTools";
+import { ApprovalText } from "./Native";
+import { Wrench } from "lucide-react";
+import { Fragment, useEffect, useState, useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Markdown from "react-markdown";
 import gfm from "remark-gfm";
 import {
+  ListChecks,
   PanelLeft,
   SquarePen,
   Search,
@@ -38,17 +42,28 @@ import {
   Menu,
 } from "lucide-react";
 import { api, settings, useText, cache } from "./core";
+import {
+  ControllerBadge,
+  ControllerPanel,
+  DecisionView,
+  decisionSource,
+  useController,
+} from "./Controller";
 import { Button, Modal, IconBtn, DisplayControls } from "./ui";
 import "./agent.css";
+import { CloudReview, FileModels, type CloudPreview } from "./CloudReview";
 import SpacePicker from "./SpacePicker";
 import Files, { Frequencies } from "./Files";
 import { frequencies } from "./results";
 import ResultTable from "./ResultTable";
+import { TaskInputs, TaskPlan, Evidence, ReportLink, Resume } from "./Task";
 import { guidance } from "./reviewData";
 import {
   busy,
   cloudModel,
+  isPaid,
   modelName,
+  progressText,
   stateName,
   toolName,
   target,
@@ -106,7 +121,7 @@ function Answer({ row, fallback }: { row: Row; fallback?: string }) {
         {model && (
           <small className="aReceipt">
             {modelName(model)}
-            {model === cloudModel && calls
+            {isPaid(model) && calls
               ? t(` · ${calls} 次调用`, ` · ${calls} calls`) +
                 ` · ${(tokens || 0).toLocaleString()} tokens`
               : ""}
@@ -161,9 +176,15 @@ function Action({ row, inspect }: { row: Row; inspect: () => void }) {
                 ? t("复用已确认写入", "Reuse confirmed write") +
                   " #" +
                   row.reused
-                : toolName(t, row)}
+                : row.automatic && row.args?.action === "csv" && row.parent_seq
+                  ? t("修正列名后重试", "Retry with corrected column")
+                  : row.automatic &&
+                      row.args?.action === "read" &&
+                      row.args?.start > 1
+                    ? t("自动续读", "Auto-read")
+                    : toolName(t, row)}
             </b>
-            <span>{target(row)}</span>
+            {target(row) && <span>{target(row)}</span>}
             <ChevronRight size={14} />
           </summary>
           <pre>{row.text || stateName(t, row.state || "")}</pre>
@@ -175,6 +196,8 @@ function Action({ row, inspect }: { row: Row; inspect: () => void }) {
         >
           {row.state === "valid" ? (
             <Check size={14} />
+          ) : row.state === "running" && row.scoring ? (
+            t("控制器决策中…", "Evaluating…")
           ) : (
             stateName(t, row.state || "")
           )}
@@ -187,6 +210,14 @@ function Action({ row, inspect }: { row: Row; inspect: () => void }) {
         </p>
       )}
       {a === "collect" && <ResultTable row={row} />}
+      {row.decision && (
+        <button className="decisionPeek" onClick={inspect}>
+          <Layers3 size={14} />
+          {decisionSource(row.decision, t)} · {t(row.decision.category)} →{" "}
+          {t(row.decision.action)}
+          <ChevronRight size={14} />
+        </button>
+      )}
     </div>
   );
 }
@@ -244,6 +275,7 @@ function Proof({
   close: () => void;
 }) {
   const t = useText();
+  const highlight = (rows.filter((x) => x.decision).at(-1) || rows.at(-1))?.seq;
   return (
     <div className="aProof">
       <div className="between">
@@ -267,9 +299,7 @@ function Proof({
       {rows.map((r) => (
         <details
           key={r.seq}
-          open={
-            selected === r.seq || (selected === 0 && rows.at(-1)?.seq === r.seq)
-          }
+          open={selected === r.seq || (selected === 0 && highlight === r.seq)}
         >
           <summary>
             <span className={"dot " + r.state} /> #{r.seq} {toolName(t, r)}
@@ -278,6 +308,21 @@ function Proof({
             {new Date(r.at).toLocaleTimeString()} ·{" "}
             {stateName(t, r.state || "")}
           </p>
+          {r.parent_seq && (
+            <p className="gDeps">
+              {t("接续步骤", "Follows step")} #{r.parent_seq}
+            </p>
+          )}
+          {r.prior_decision && <DecisionView data={r.prior_decision} />}
+          {r.decision && <DecisionView data={r.decision} />}
+          {!!r.deps?.length && (
+            <p className="gDeps">
+              {t("依据", "Based on")} ·{" "}
+              {r.deps
+                .map((k) => (k.startsWith("file:") ? k.slice(5) : "#" + k))
+                .join(" · ")}
+            </p>
+          )}
           <pre>{JSON.stringify(r.args, null, 2)}</pre>
           {r.text && <ToolOutput row={r} />}
         </details>
@@ -310,6 +355,7 @@ export default function Agent() {
   const [worldModel, pickWorld] = useState(
     () => localStorage.getItem("agent.worldModel") || "",
   );
+  const [nextUrl, preparePage] = useState("");
   const [dialog, show] = useState(""),
     [query, search] = useState(""),
     [collapsed, collapse] = useState(
@@ -320,6 +366,12 @@ export default function Agent() {
   useEffect(() => {
     localStorage.setItem("agent.collapsed", collapsed ? "1" : "0");
   }, [collapsed]);
+  const [share, review] = useState<{
+    preview: CloudPreview;
+    payload: object;
+    resume: boolean;
+    token: string;
+  } | null>(null);
   const [sending, send] = useState(false),
     [error, fail] = useState(""),
     [picking, selecting] = useState(false);
@@ -337,6 +389,32 @@ export default function Agent() {
   }, [drafts]);
   const token = space + "/" + key,
     text = drafts[token] || "";
+  const [jobs, setJobs] = useState<
+    Record<
+      string,
+      { files: string[]; plan: boolean; sheets?: Record<string, string> }
+    >
+  >(() => JSON.parse(sessionStorage.getItem("agent.jobs") || "{}"));
+  useEffect(() => {
+    sessionStorage.setItem("agent.jobs", JSON.stringify(jobs));
+  }, [jobs]);
+  const job = jobs[token] ?? { files: [], plan: false };
+  const planned = job.plan || job.files.length > 0;
+  const setJob = (
+    files: string[],
+    plan = job.plan,
+    sheets = job.sheets || {},
+  ) =>
+    setJobs((previous) => ({
+      ...previous,
+      [token]: {
+        files,
+        plan,
+        sheets: Object.fromEntries(
+          files.filter((p) => sheets[p]).map((p) => [p, sheets[p]]),
+        ),
+      },
+    }));
   const input = useRef<HTMLTextAreaElement>(null),
     scroll = useRef<HTMLDivElement>(null),
     follow = useRef(true);
@@ -364,16 +442,22 @@ export default function Agent() {
     running = busy(current?.status),
     approval = current?.status === "approval";
   const locked = running || approval || sending;
+  const controller = useController(o, running, dialog === "controller");
   const preference = world ? worldModel || o?.deepseek || "" : model;
   const selected =
     (running || approval) && current
       ? current.model
       : world && preference === cloudModel
         ? o?.deepseek || ""
-        : o?.models.includes(preference)
-          ? preference
-          : o?.models[0] || "";
-  const cloud = selected === cloudModel;
+        : !world && isPaid(preference)
+          ? o?.file_models?.[preference]
+            ? preference
+            : ""
+          : o?.models.includes(preference)
+            ? preference
+            : o?.models[0] || "";
+  const cloud = isPaid(selected);
+  const paidFiles = !world && cloud;
   const valid = world
     ? o?.worlds.includes(space.slice(6))
     : !!o?.folders[space];
@@ -406,11 +490,24 @@ export default function Agent() {
   );
   const matches = all.filter((r) => matchesSearch(r, query));
   const reviewPath = key ? "/overview/" + key : "/overview";
+  const scheduled = new Set(
+    rows.flatMap((r) => r.plan?.steps.map((s) => s.seq) || []),
+  );
+  const lastUser = [...rows].reverse().find((r) => r.type === "user");
+  const replan = !!(
+    current?.resume &&
+    selected &&
+    selected !== current.model &&
+    lastUser &&
+    !rows.slice(lastUser.seq).some((r) => r.side === "write" || r.file)
+  );
   const frozen =
     current?.expired ||
-    ["unknown", "interrupted"].includes(current?.status || "");
+    (!current?.resume &&
+      ["unknown", "interrupted"].includes(current?.status || ""));
   function select(id: string, where = space) {
     remember((old) => ({ ...old, [where]: id }));
+    review(null);
     switchSpace(where);
     dismissPreview(false);
     show("");
@@ -467,12 +564,51 @@ export default function Agent() {
       selecting(false);
     }
   }
+  async function confirmShare() {
+    if (!share || share.token !== token || sending) return;
+    send(true);
+    fail("");
+    follow.current = true;
+    try {
+      const r = await api<Thread>(
+        share.resume ? uri(key) + "/resume" : "agent/turn",
+        {
+          ...share.payload,
+          ticket: share.preview.ticket,
+        },
+      );
+      update(r);
+      if (!share.resume) {
+        change("");
+        setJob([], false);
+        if (!key) select(r.id);
+      }
+    } catch (e) {
+      fail(
+        (e as Error).message === "409"
+          ? t(
+              "文件或任务状态已改变，或确认已过期。请重新核对后发送。",
+              "Inputs or task state changed, or the review expired. Review again before sending.",
+            )
+          : t(
+              "未能启动云端任务，请检查模型配置与输入文件。",
+              "Could not start the cloud task. Check the model and inputs.",
+            ),
+      );
+      if (key) void thread.refetch();
+      void options.refetch();
+    } finally {
+      review(null);
+      send(false);
+    }
+  }
   async function submit() {
     if (
       !text.trim() ||
       sending ||
       approval ||
       !selected ||
+      selected === "local-tools" ||
       !valid ||
       frozen ||
       current?.status === "stopping" ||
@@ -484,29 +620,54 @@ export default function Agent() {
     fail("");
     follow.current = true;
     try {
-      const r = await api<Thread>("agent/turn", {
+      const payload = {
         space,
         model: selected,
         thread: key,
         message: text.trim(),
+        ...(!world && (planned || paidFiles)
+          ? {
+              plan: true,
+              files: job.files,
+              ...(Object.keys(job.sheets || {}).length
+                ? { sheets: job.sheets }
+                : {}),
+            }
+          : {}),
         request_id: crypto.randomUUID(),
-      });
+      };
+      if (paidFiles) {
+        if (running) return;
+        const preview = await api<CloudPreview>("agent/cloud-preview", payload);
+        review({ preview, payload, resume: false, token });
+        return;
+      }
+      const r = await api<Thread>("agent/turn", payload);
       update(r);
       change("");
+      setJob([], false);
       if (!key) select(r.id);
     } catch (e) {
       fail(
-        cloud && (e as Error).message === "503"
-          ? stateName(t, "deepseek_unavailable")
-          : (e as Error).message === "409"
-            ? t(
-                "已有任务在执行，或环境已过期。请稍后重试或新建会话。",
-                "A task is active or this environment expired. Retry later or start a new chat.",
+        paidFiles && (e as Error).message === "422"
+          ? t(
+              "文件无法读取或可能包含凭据。本次未发送到云端。",
+              "An input is unavailable or may contain credentials. Nothing was sent to the cloud.",
+            )
+          : cloud && (e as Error).message === "503"
+            ? stateName(
+                t,
+                paidFiles ? "cloud_unavailable" : "deepseek_unavailable",
               )
-            : t(
-                "提交失败。请检查模型连接、工作区和输入内容。",
-                "Request rejected. Check model, workspace and input.",
-              ),
+            : (e as Error).message === "409"
+              ? t(
+                  "已有任务在执行，或环境已过期。请稍后重试或新建会话。",
+                  "A task is active or this environment expired. Retry later or start a new chat.",
+                )
+              : t(
+                  "提交失败。请检查模型连接、工作区和输入内容。",
+                  "Request rejected. Check model, workspace and input.",
+                ),
       );
       void options.refetch();
     } finally {
@@ -519,9 +680,19 @@ export default function Agent() {
     fail("");
     follow.current = true;
     try {
+      if (verb === "resume" && current && isPaid(current.model)) {
+        const payload = { seq: current.resume };
+        const preview = await api<CloudPreview>(
+          uri(key) + "/resume-preview",
+          payload,
+        );
+        review({ preview, payload, resume: true, token });
+        return;
+      }
       update(
         await api<Thread>(uri(key) + "/" + verb, {
-          seq: current?.pending.seq || 0,
+          seq:
+            (verb === "resume" ? current?.resume : current?.pending.seq) || 0,
         }),
       );
     } catch {
@@ -595,15 +766,52 @@ export default function Agent() {
   );
   const composer = (
     <div className="aCompose">
+      {!!current?.resume && !frozen && !text.trim() && !job.files.length && (
+        <Resume
+          model={modelName(current.model) || current.model}
+          replan={replan}
+          onClick={() => {
+            if (replan && lastUser) {
+              change(lastUser.text);
+              setJob(lastUser.files || [], true, lastUser.sheets);
+              input.current?.focus();
+            } else void control("resume");
+          }}
+          disabled={
+            sending ||
+            running ||
+            (!replan &&
+              !(isPaid(current.model)
+                ? o?.file_models?.[current.model]
+                : o?.models.includes(current.model)))
+          }
+        />
+      )}
       {approval && current && (
         <div className="aReview">
           <div className="row">
             <ShieldCheck size={18} />
             <b>
-              {t("确认变更", "Review change")} · {current.pending.path}
+              {current.pending.kind === "python"
+                ? t("确认运行代码", "Review Python")
+                : current.pending.kind === "browse"
+                  ? t("确认读取页面", "Review page access")
+                  : current.pending.kind === "organize"
+                    ? current.pending.move
+                      ? t("确认移动", "Review move")
+                      : t("确认复制", "Review copy")
+                    : t("确认变更", "Review change")}{" "}
+              · {current.pending.path}
             </b>
           </div>
-          <FileChange diff={current.pending.diff || ""} />
+          <ApprovalText pending={current.pending} />
+          {current.pending.kind ? (
+            <pre className="nativeBody nativeReview">
+              {current.pending.diff}
+            </pre>
+          ) : (
+            <FileChange diff={current.pending.diff || ""} />
+          )}
           <div className="row justify-end">
             <Button disabled={sending} onClick={() => control("reject")}>
               {t("拒绝", "Reject")}
@@ -676,8 +884,8 @@ export default function Agent() {
                 : world && preference === cloudModel
                   ? stateName(t, "deepseek_unavailable")
                   : t(
-                      "未检测到本地对话模型。请启动 Ollama 并加载模型。",
-                      "No local chat model detected. Start Ollama with an installed model.",
+                      "对话需要可用的模型。也可以直接使用下方的本地工具。",
+                      "Select a model for chat, or use the local tools below.",
                     )}
           {!valid && world && o.worlds.length > 0 ? (
             <button onClick={() => pop("world")}>
@@ -693,6 +901,22 @@ export default function Agent() {
       )}
       {!frozen && (
         <div className="aBox">
+          {paidFiles && !running && !approval && (
+            <div className="shareBanner">
+              <Cloud size={14} />
+              {t(
+                "发送前确认范围 · 仅本轮指令和所选文件",
+                "Review before sending · Only this instruction and selected files",
+              )}
+            </div>
+          )}
+          {!world && (
+            <TaskInputs
+              files={job.files}
+              sheets={job.sheets}
+              remove={(name) => setJob(job.files.filter((p) => p !== name))}
+            />
+          )}
           <div className="aInput">
             <textarea
               aria-describedby={preview ? "world-preview" : undefined}
@@ -700,29 +924,45 @@ export default function Agent() {
               ref={input}
               value={text}
               maxLength={6000}
+              readOnly={(paidFiles || selected === "local-tools") && running}
               onChange={(e) => change(e.target.value)}
               rows={1}
               placeholder={
                 preview
                   ? ""
                   : approval
-                    ? t("请先处理上方变更", "Review the change above first")
-                    : running
-                      ? t(
-                          "补充要求，将在下一个安全点处理…",
-                          "Add instructions for the next safe point…",
-                        )
-                      : key
-                        ? t("继续对话…", "Send a follow-up…")
-                        : world
+                    ? t(
+                        "请先确认或拒绝上方操作",
+                        "Review the operation above first",
+                      )
+                    : running && selected === "local-tools"
+                      ? t("正在执行本地工具…", "Running a local tool…")
+                      : running && paidFiles
+                        ? t(
+                            "云端任务执行中，可停止后重新核对指令…",
+                            "Cloud task running. Stop to review a new instruction…",
+                          )
+                        : running
                           ? t(
-                              "描述你希望在 AppWorld 中完成的操作…",
-                              "Describe a task in AppWorld…",
+                              "补充要求，将在下一个安全点处理…",
+                              "Add instructions for the next safe point…",
                             )
-                          : t(
-                              "描述任务，或用 + 引用工作区中的文件…",
-                              "Describe a task or use + to reference a workspace file…",
-                            )
+                          : key
+                            ? t("继续对话…", "Send a follow-up…")
+                            : world
+                              ? t(
+                                  "描述你希望在 AppWorld 中完成的操作…",
+                                  "Describe a task in AppWorld…",
+                                )
+                              : planned
+                                ? t(
+                                    "说明要汇总、比较或生成什么…",
+                                    "Describe what to analyze, compare or deliver…",
+                                  )
+                                : t(
+                                    "描述任务，或用 + 引用工作区中的文件…",
+                                    "Describe a task or use + to reference a workspace file…",
+                                  )
               }
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -770,12 +1010,53 @@ export default function Agent() {
               >
                 <Plus />
               </IconBtn>
+              {!world && (
+                <button
+                  className="taskSwitch localLauncher"
+                  aria-label={t("本地工具", "Local tools")}
+                  title={t("本地工具", "Local tools")}
+                  disabled={!valid || locked}
+                  onClick={() => {
+                    preparePage("");
+                    pop("tools");
+                  }}
+                >
+                  <Wrench />
+                  <span>{t("本地工具", "Local tools")}</span>
+                </button>
+              )}
+              {!world && !paidFiles && (
+                <button
+                  className={"taskSwitch" + (planned ? " isPlanned" : "")}
+                  aria-label={t("分步执行", "Plan task")}
+                  aria-pressed={planned}
+                  title={
+                    job.files.length
+                      ? t(
+                          "已选文件将按计划处理，点击修改选择",
+                          "Attached files use a plan. Click to edit selection.",
+                        )
+                      : t(
+                          "先规划，再执行。可检查进度、继续任务和导出报告。",
+                          "Plan before acting, resume steps and export reports.",
+                        )
+                  }
+                  onClick={() =>
+                    job.files.length ? pop("files") : setJob([], !job.plan)
+                  }
+                >
+                  <ListChecks />
+                  <span>{t("分步执行", "Plan task")}</span>
+                </button>
+              )}
               <button
                 className="aPermission"
+                aria-label={t("写入前确认", "Ask before writes")}
+                title={t("工具权限", "Tool permissions")}
                 onClick={() => pop("permissions")}
               >
                 <ShieldCheck />
-                {t("写入前确认", "Ask before writes")}
+                <span>{t("写入前确认", "Ask before writes")}</span>
                 <ChevronDown />
               </button>
             </div>
@@ -785,13 +1066,16 @@ export default function Agent() {
                 disabled={locked}
                 onClick={() => pop("models")}
               >
-                {modelName(selected) ||
-                  (checking
-                    ? t("检测中…", "Checking…")
-                    : t("选择模型", "Model"))}
+                <span>
+                  {modelName(selected) ||
+                    (checking
+                      ? t("检测中…", "Checking…")
+                      : t("选择模型", "Model"))}
+                </span>
                 <ChevronDown />
               </button>
-              {running && !text.trim() ? (
+              {running &&
+              (paidFiles || selected === "local-tools" || !text.trim()) ? (
                 <button
                   className="aSend stop"
                   disabled={sending || current?.status !== "running"}
@@ -842,10 +1126,17 @@ export default function Agent() {
             <button
               className="aCloud"
               onClick={() => pop("models")}
-              title={t(
-                "发送后，当前任务和虚拟应用的工具结果会发给 DeepSeek，按用量计费。",
-                "Sends your task and virtual app results to DeepSeek. Usage charges apply.",
-              )}
+              title={
+                paidFiles
+                  ? t(
+                      "每次发送前可核对共享范围，按使用量计费。",
+                      "Review shared inputs before each paid task.",
+                    )
+                  : t(
+                      "发送后，当前任务和虚拟应用的工具结果会发给 DeepSeek，按用量计费。",
+                      "Sends your task and virtual app results to DeepSeek. Usage charges apply.",
+                    )
+              }
             >
               <Cloud />
               {t("云端 · 按量计费", "Cloud · Paid")}
@@ -854,7 +1145,9 @@ export default function Agent() {
             <span>
               <i className={"dot " + (selected && valid ? "valid" : "")} />
               {selected && valid
-                ? t("本地推理", "Local inference")
+                ? selected === "local-tools"
+                  ? t("工具执行中 · 不调用模型", "Local tools · No model")
+                  : t("本地推理", "Local inference")
                 : t("未连接", "Offline")}
             </span>
           )}
@@ -999,6 +1292,12 @@ export default function Agent() {
             <strong>{title}</strong>
           </div>
           <div className="row">
+            {o && (
+              <ControllerBadge
+                info={controller.info}
+                open={() => pop("controller")}
+              />
+            )}
             {key && (
               <Link
                 to={reviewPath}
@@ -1053,32 +1352,75 @@ export default function Agent() {
               <div>
                 {rows.map((r) =>
                   r.type === "user" ? (
-                    <div key={r.seq} className="aUser">
-                      {r.text}
-                    </div>
+                    <Fragment key={r.seq}>
+                      <div className="aUser">
+                        <TaskInputs files={r.files || []} sheets={r.sheets} />
+                        {r.text}
+                      </div>
+                      {r.plan &&
+                        (!r.tool ||
+                          r.plan.steps.length > 0 ||
+                          r.plan.error) && (
+                          <TaskPlan
+                            plan={r.plan}
+                            active={running && lastUser?.seq === r.seq}
+                            inspect={inspect}
+                          />
+                        )}
+                    </Fragment>
                   ) : r.type === "answer" ? (
-                    <Answer key={r.seq} row={r} fallback={current?.model} />
+                    <Fragment key={r.seq}>
+                      <Answer row={r} fallback={current?.model} />
+                      <ReportLink
+                        thread={key}
+                        rows={rows}
+                        answer={r}
+                        reuse={
+                          world || locked || frozen || job.files.length
+                            ? undefined
+                            : (files, sheets) => {
+                                setJob(files, job.plan, sheets);
+                                input.current?.focus();
+                              }
+                        }
+                      />
+                    </Fragment>
                   ) : r.type === "tool" ? (
-                    <Action
-                      key={r.seq}
-                      row={r}
-                      inspect={() => inspect(r.seq)}
-                    />
+                    <Fragment key={r.seq}>
+                      {(!scheduled.has(r.seq) ||
+                        r.state === "failed" ||
+                        r.state === "invalidated" ||
+                        "decision" in r) && (
+                        <Action row={r} inspect={() => inspect(r.seq)} />
+                      )}
+                      <Evidence
+                        row={r}
+                        thread={key}
+                        openPage={
+                          locked || world
+                            ? undefined
+                            : (url) => {
+                                preparePage(url);
+                                pop("tools");
+                              }
+                        }
+                      />
+                    </Fragment>
                   ) : (
-                    <Hint key={r.seq}>{stateName(t, r.text)}</Hint>
+                    <Hint key={r.seq}>
+                      {r.text === "interrupted" && current?.resume
+                        ? t(
+                            "上次读取被中断，检查点已保留。",
+                            "Reading was interrupted. Your checkpoint was kept.",
+                          )
+                        : stateName(t, r.text)}
+                    </Hint>
                   ),
                 )}
                 {running && (
                   <div className="aThinking">
                     <LoaderCircle className="animate-spin" size={16} />
-                    {current?.status === "running"
-                      ? cloud
-                        ? t(
-                            `DeepSeek 处理中 · 已返回 ${current.calls || 0} 次`,
-                            `DeepSeek working · ${current.calls || 0} responses`,
-                          )
-                        : t("正在处理…", "Working…")
-                      : stateName(t, current?.status || "")}
+                    {current && progressText(t, current)}
                   </div>
                 )}
               </div>
@@ -1090,14 +1432,34 @@ export default function Agent() {
       {panel !== null && (
         <Proof rows={tools} selected={panel} close={() => inspect(null)} />
       )}
+      {share && share.token === token && (
+        <CloudReview
+          review={share.preview}
+          busy={sending}
+          resuming={share.resume}
+          attach={(name) => {
+            setJob([...job.files, name]);
+            review(null);
+            requestAnimationFrame(() => input.current?.focus());
+          }}
+          close={() => review(null)}
+          chooseFiles={() => {
+            review(null);
+            pop("files");
+          }}
+          confirm={() => void confirmShare()}
+        />
+      )}
       {dialog && (
         <Modal
           className={
-            dialog === "files"
-              ? "fileDialog"
-              : ["space", "world"].includes(dialog)
-                ? "spaceDialog"
-                : undefined
+            dialog === "tools"
+              ? "localDialog"
+              : dialog === "files"
+                ? "fileDialog"
+                : ["space", "world"].includes(dialog)
+                  ? "spaceDialog"
+                  : undefined
           }
           title={
             (
@@ -1106,13 +1468,22 @@ export default function Agent() {
                 world: t("选择 AppWorld 任务", "Choose an AppWorld task"),
                 space: t("切换工作区", "Switch workspace"),
                 models: t("执行模型", "Execution model"),
+                controller: t("执行粒度控制器", "Execution controller"),
                 files: t("本地文件", "Local files"),
+                tools: t("本地工具", "Local tools"),
                 permissions: t("工具权限", "Tool permissions"),
               } as Record<string, string>
             )[dialog]
           }
           close={() => show("")}
         >
+          {dialog === "controller" && (
+            <ControllerPanel
+              controller={controller}
+              locked={running || sending}
+              rows={tools}
+            />
+          )}
           {dialog === "search" && (
             <>
               <input
@@ -1143,9 +1514,28 @@ export default function Agent() {
               </div>
             </>
           )}
+          {dialog === "tools" && !world && (
+            <LocalTools
+              initialUrl={nextUrl}
+              space={space}
+              attached={job.files}
+              sheets={job.sheets || {}}
+              ready={(thread) => {
+                update(thread);
+                select(thread.id);
+              }}
+            />
+          )}
           {dialog === "files" && (
             <Files
               space={space}
+              attached={job.files}
+              sheets={job.sheets || {}}
+              attach={(files, sheets) => {
+                setJob(files, job.plan, sheets);
+                show("");
+                requestAnimationFrame(() => input.current?.focus());
+              }}
               choose={(s) => {
                 change(text + " @" + s + " ");
                 show("");
@@ -1190,21 +1580,19 @@ export default function Agent() {
               <p>
                 {world
                   ? t(
-                      "选择 DeepSeek 后，发送任务会按量计费。当前指令、云端对话上下文和虚拟应用工具结果会发送给 DeepSeek。本地文件工作区独立使用 Ollama。",
-                      "DeepSeek bills by usage. Your instructions, cloud conversation context and virtual app results go to DeepSeek. Local file workspaces stay on Ollama.",
+                      "选择 DeepSeek 后，发送任务会按量计费。当前指令、云端对话上下文和虚拟应用工具结果会发送给 DeepSeek。本地文件的云端请求需要另外确认。",
+                      "DeepSeek bills by usage. Your instructions, cloud conversation context and virtual app results go to DeepSeek. Cloud requests for local files require separate confirmation.",
                     )
                   : t(
-                      "本地文件工作区使用 Ollama。切换到 AppWorld 可选择 DeepSeek。",
-                      "File workspaces use Ollama. Switch to AppWorld to select DeepSeek.",
+                      "本地模型在设备上运行。选择云端模型后，每轮先核对指令和所选文件。",
+                      "Ollama runs locally. With a cloud model, review the instruction and selected files before each turn.",
                     )}
               </p>
-              <p>
-                <Layers3 size={16} className="inline" />{" "}
-                {t(
-                  "每次写入都要先确认。你可以在执行检查器里核对工具参数和结果。",
-                  "Review each write before it runs. Open the inspector to check tool inputs and results.",
-                )}
-              </p>
+              <button className="gEntry" onClick={() => pop("controller")}>
+                <Layers3 size={16} />
+                {t("GAIT 7B · 查看本地控制器", "GAIT 7B · Local controller")}
+                <ChevronRight size={15} />
+              </button>
               {world && (
                 <>
                   <button
@@ -1226,6 +1614,17 @@ export default function Agent() {
                   </button>
                   <hr />
                 </>
+              )}
+              {!world && o?.file_models && (
+                <FileModels
+                  available={o.file_models}
+                  disabled={locked}
+                  selected={selected}
+                  choose={(m) => {
+                    setModel(m);
+                    show("");
+                  }}
+                />
               )}
               {o?.models.map((m) => (
                 <button
@@ -1256,8 +1655,8 @@ export default function Agent() {
                       "Only apps in the current virtual environment are accessible. Writes require review.",
                     )
                   : t(
-                      "可列出目录、检索和读取文本、统计 CSV、检查 Python 语法。所有文件变更都要先批准。",
-                      "List, read and search text files, summarize CSV and check Python syntax. File changes always require approval.",
+                      "可在所选目录检索文本、Word 和 PDF，分析 CSV 与 Excel。运行隔离 Python 和读取网页需逐次确认。所有文件变更都要先批准。",
+                      "Search text, Word and PDF in this workspace and analyze Excel and CSV. Isolated Python and page reads require approval each time. File changes always require approval.",
                     )}
               </p>
               <p className="muted">

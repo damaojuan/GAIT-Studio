@@ -128,7 +128,8 @@
 .rStatus.pending {
   color: var(--warn);
 }
-.rStatus.live {
+.rStatus.live,
+.rDecision {
   color: var(--accent);
 }
 .rBody {
@@ -341,7 +342,8 @@
   background: var(--failBg);
   color: var(--failed);
 }
-.rStepTitle {
+.rStepTitle,
+.rDecision {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -357,6 +359,11 @@
   white-space: pre-wrap;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.rDecision {
+  font-size: 12px;
+  margin-top: 6px;
+  gap: 5px;
 }
 .rStepBody {
   margin: 0 0 4px 33px;

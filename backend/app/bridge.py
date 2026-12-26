@@ -21,7 +21,15 @@ def runtime_config():
     if os.getenv("GAIT_RUNTIME_CONFIG") == "off":
         return {}
     path = ROOT / "outputs" / "agent-runtime.local.json"
-    return json.loads(path.read_text(encoding="utf8")) if path.is_file() else {}
+    try:
+        conf = (
+            json.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+        )
+        if isinstance(conf, dict):
+            return conf
+    except (OSError, ValueError):
+        pass
+    return {"controller": None}
 
 
 class Worker:
@@ -33,8 +41,14 @@ class Worker:
         env = {
             k: v
             for k, v in os.environ.items()
-            if not k.endswith("_API_KEY")
-            and k not in ("GAIT_STUDIO_DATABASE_URL", "GAIT_DATABASE_URL", "WSLENV", "PYTHONPATH")
+            if not k.upper().endswith(("_API_KEY", "_TOKEN", "_SECRET", "_PASSWORD"))
+            and k
+            not in (
+                "GAIT_STUDIO_DATABASE_URL",
+                "GAIT_DATABASE_URL",
+                "WSLENV",
+                "PYTHONPATH",
+            )
         }
         self.process = subprocess.Popen(
             cmd,
@@ -47,7 +61,11 @@ class Worker:
         )
         self.results = queue.Queue()
         Thread(target=self._read, daemon=True).start()
-        self.send({**config, **init})
+        try:
+            self.send({**config, **init})
+        except Exception:
+            self.close()
+            raise
 
     def _read(self):
         try:
@@ -118,24 +136,44 @@ class Channel:
         pass
 
 
+def score(channel, config):
+    # No network resolution, remote model code or download on first use.
+    os.environ.update(
+        HF_HUB_OFFLINE="1",
+        TRANSFORMERS_OFFLINE="1",
+        HF_HUB_DISABLE_TELEMETRY="1",
+        HF_HUB_DISABLE_IMPLICIT_TOKEN="1",
+        TOKENIZERS_PARALLELISM="false",
+    )
+    from .controller import Controller
+
+    model = Controller(config["adapter"], config["model"])
+    while channel.poll(240):
+        packet = channel.recv()
+        if packet is None:
+            break
+        channel.send(model.request(packet))
+
+
 def main(channel, kind):
-    if kind != "appworld":
-        raise ValueError("Unsupported worker")
     config = channel.recv()
     if not config:
         raise ValueError("Missing configuration")
+    if kind == "controller":
+        return score(channel, config)
+    if kind != "appworld":
+        raise ValueError("Unsupported worker")
     os.environ.update(APPWORLD_ROOT=config["root"], GAIT_APPWORLD="1")
     from .world_tools import environments, read_instruction, worker
 
     tasks = environments(native_only=True)
     if config.get("discover"):
-        channel.send(
-            {"instructions": {task: read_instruction(task) for task in tasks}}
-        )
+        channel.send({"instructions": {task: read_instruction(task) for task in tasks}})
     elif config["task"] in tasks:
         worker(channel, config["task"], config["key"])
     else:
         raise ValueError("unknown environment")
+
 
 if __name__ == "__main__":
     pipe = Channel()

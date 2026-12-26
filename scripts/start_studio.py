@@ -33,8 +33,30 @@ def open_when_ready(url):
         time.sleep(0.2)
 
 
+def child_environment():
+    """Keep model credentials in the API server, out of build tools and Ollama."""
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if not k.endswith("_API_KEY")
+        and k not in ("GAIT_DATABASE_URL", "GAIT_STUDIO_DATABASE_URL")
+    }
+
+
 def setup(rebuild):
-    libs = ("fastapi", "sqlalchemy", "uvicorn", "httpx")
+    libs = (
+        "docx",
+        "pypdf",
+        "defusedxml",
+        "reportlab",
+        "openpyxl",
+        "playwright",
+        "pydantic_monty",
+        "fastapi",
+        "sqlalchemy",
+        "uvicorn",
+        "httpx",
+    )
     if rebuild or not all(importlib.util.find_spec(lib) for lib in libs):
         uv = shutil.which("uv")
         pip = (
@@ -42,13 +64,20 @@ def setup(rebuild):
             if uv
             else [sys.executable, "-m", "pip", "install"]
         )
-        subprocess.run([*pip, "-r", "backend/requirements.txt"], cwd=ROOT, check=True)
+        subprocess.run(
+            [*pip, "-r", "backend/requirements.txt"],
+            cwd=ROOT,
+            env=child_environment(),
+            check=True,
+        )
     if rebuild or not (WEB / "dist/index.html").exists():
         npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
         if not npm:
             raise SystemExit("Install Node.js 22.12+ with npm, then retry.")
-        subprocess.run([npm, "ci"], cwd=WEB, check=True)
-        subprocess.run([npm, "run", "build"], cwd=WEB, check=True)
+        subprocess.run([npm, "ci"], cwd=WEB, env=child_environment(), check=True)
+        subprocess.run(
+            [npm, "run", "build"], cwd=WEB, env=child_environment(), check=True
+        )
 
 
 def local_model_service():
@@ -66,7 +95,8 @@ def local_model_service():
 
         try:
             with winreg.OpenKey(
-                winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Uninstall",
             ) as apps:
                 for i in range(winreg.QueryInfoKey(apps)[0]):
                     try:
@@ -86,12 +116,10 @@ def local_model_service():
             return None
     if not exe or not Path(exe).is_file():
         return None
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if not k.endswith("_API_KEY") and k not in ("GAIT_DATABASE_URL", "GAIT_STUDIO_DATABASE_URL")
-    }
-    env.update(OLLAMA_HOST="127.0.0.1:11434", OLLAMA_NO_CLOUD="1", OLLAMA_KEEP_ALIVE="4m")
+    env = child_environment()
+    env.update(
+        OLLAMA_HOST="127.0.0.1:11434", OLLAMA_NO_CLOUD="1", OLLAMA_KEEP_ALIVE="4m"
+    )
     try:
         return subprocess.Popen(
             [exe, "serve"],

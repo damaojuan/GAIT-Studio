@@ -101,7 +101,9 @@ def clean(data):
             k: clean(v)
             for k, v in data.items()
             if not re.search(
-                "token|password|credential|secret|api[_-]?key|authorization|cookie", str(k), re.IGNORECASE
+                "token|password|credential|secret|api[_-]?key|authorization|cookie",
+                str(k),
+                re.IGNORECASE,
             )
         }
     if isinstance(data, list):
@@ -128,6 +130,7 @@ class AppSession:
         self._send = requester.request
         self._sessions = {}
         self._schemas = {}
+        self.coverage = None
 
     def schema(self, app, api):
         pair = (app, api)
@@ -175,15 +178,29 @@ class AppSession:
     def fetch_all(self, app, api, max_pages):
         rows = []
         for index in range(max_pages):
-            page = self.request(app, api, page_index=index)
+            raw = self.request(app, api, page_index=index)
+            page = raw
             if isinstance(page, dict):
-                arrays = [values for values in page.values() if isinstance(values, list)]
+                arrays = [
+                    values for values in page.values() if isinstance(values, list)
+                ]
                 if len(arrays) == 1:
                     page = arrays[0]
             if not isinstance(page, list) or not all(isinstance(x, dict) for x in page):
                 raise ToolIssue("Expected a single list of items.")
             if not page:
                 return rows
+            # Ask once, at the first non-empty paginated read of a collection.
+            # Only documented GET sources can reach this path.
+            if index == 0 and self.coverage is not None:
+                check, self.coverage = self.coverage, None
+                if (
+                    check(api, len(page))
+                    and self.request(app, api, page_index=index) != raw
+                ):
+                    raise ToolIssue(
+                        "The collection changed during verification. Read it again."
+                    )
             rows.extend(page)
         raise ToolIssue("Source exceeded the page cap. Narrow the request.")
 
@@ -258,7 +275,36 @@ def collect(f, app, api, doc, params):
     return result
 
 
-def invoke(f, apps, a, approved):
+def next_page(doc, params, result):
+    """Only offer another read for a documented, full, untruncated GET page."""
+    if doc.get("method", "").upper() != "GET":
+        return None
+    fields = {p["name"]: p for p in doc.get("parameters", [])}
+    index = params.get("page_index", fields.get("page_index", {}).get("default", 0))
+    if "page_index" not in fields or type(index) is not int or not 0 <= index < 49:
+        return None
+    if isinstance(result, dict):
+        arrays = [v for v in result.values() if isinstance(v, list)]
+        result = arrays[0] if len(arrays) == 1 else None
+    if not isinstance(result, list) or not result or len(result) > 50:
+        return None
+    for key in ("page_limit", "page_size", "per_page", "limit"):
+        if key in fields:
+            try:
+                size = int(params.get(key, fields[key].get("default")))
+            except (TypeError, ValueError):
+                continue
+            if size == len(result):
+                return {
+                    "complete": False,
+                    "page_index": index,
+                    "next": index + 1,
+                    "count": size,
+                }
+    return None
+
+
+def invoke(f, apps, a, approved, *, info=None):
     app = a.get("app")
     api = a.get("api")
     kind = a["action"]
@@ -314,12 +360,18 @@ def invoke(f, apps, a, approved):
             raise ValueError
     if doc.get("method", "").upper() != "GET" and not approved:
         return None
-    return {"result": f.request(app, api, **params)}
+    result = f.request(app, api, **params)
+    if info is not None and not approved:
+        info["page"] = next_page(doc, params, result)
+    return {"result": result}
 
 
 def worker(pipe, task, key):
     for k in list(os.environ):
-        if k.endswith("_API_KEY") or k in ("GAIT_DATABASE_URL", "GAIT_STUDIO_DATABASE_URL"):
+        if k.endswith("_API_KEY") or k in (
+            "GAIT_DATABASE_URL",
+            "GAIT_STUDIO_DATABASE_URL",
+        ):
             os.environ.pop(k, None)
     from appworld import AppWorld
 
@@ -330,6 +382,24 @@ def worker(pipe, task, key):
         random_seed=42,
     )
     try:
+
+        def coverage(api, count):
+            pipe.send(
+                {
+                    "coverage": {
+                        "source": api,
+                        "count": count,
+                        "page_index": 0,
+                        "complete": False,
+                    }
+                }
+            )
+            if not pipe.poll(240):
+                raise ToolIssue("Timed out waiting for a coverage decision.")
+            answer = pipe.recv()
+            if type(answer) is not bool:
+                raise ToolIssue("Coverage check cancelled.")
+            return answer
 
         session = AppSession(world.requester)
         apps = {
@@ -342,14 +412,19 @@ def worker(pipe, task, key):
             if item is None:
                 break
             try:
-                result = invoke(session, apps, *item)
-                pipe.send(
-                    None
-                    if result is None
-                    else json.dumps(clean(result), ensure_ascii=False, default=str)[
-                        :5000
-                    ]
+                info = {}
+                session.coverage = (
+                    coverage if item[0].get("action") == "collect" else None
                 )
+                result = invoke(session, apps, *item, info=info)
+                if result is None:
+                    pipe.send(None)
+                else:
+                    text = json.dumps(clean(result), ensure_ascii=False, default=str)
+                    if info.get("page") and len(text) <= 5000:
+                        pipe.send({"text": text, "page": info["page"]})
+                    else:
+                        pipe.send(text[:5000])
             except ToolIssue as exc:
                 pipe.send({"issue": str(exc)})
             except Exception:  # noqa: BLE001 - do not expose native responses
@@ -378,16 +453,35 @@ class World:
             else self.process.is_alive()
         )
 
-    def run(self, action, approve=False):
+    def _receive(self):
         if self.remote:
-            self.remote.send((action, approve))
-            result = self.remote.receive()
-        else:
-            self.pipe.send((action, approve))
-            if not self.pipe.poll(90):
-                self.process.terminate()
-                raise TimeoutError
-            result = self.pipe.recv()
+            return self.remote.receive()
+        if not self.pipe.poll(90):
+            self.process.terminate()
+            raise TimeoutError
+        return self.pipe.recv()
+
+    def run(self, action, approve=False, *, coverage=None):
+        self.page = None
+        channel = self.remote or self.pipe
+        channel.send((action, approve))
+        result = self._receive()
+        if isinstance(result, dict) and "coverage" in result:
+            try:
+                verify = (
+                    action["action"] == "collect"
+                    and coverage is not None
+                    and coverage(result["coverage"])
+                )
+            except Exception:
+                channel.send(None)
+                self._receive()
+                raise
+            channel.send(bool(verify))
+            result = self._receive()
+        if isinstance(result, dict) and "page" in result:
+            self.page = result["page"]
+            result = result["text"]
         if isinstance(result, dict) and "issue" in result:
             raise ValueError(result["issue"])
         if result is False:

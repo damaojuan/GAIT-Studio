@@ -2,5 +2,10 @@
   "appworld": {
     "python": "/absolute/path/to/venv/bin/python",
     "root": "/absolute/path/to/appworld"
+  },
+  "controller": {
+    "python": "/absolute/path/to/inference/bin/python",
+    "model": "/absolute/path/to/qwen-7b",
+    "adapter": "/absolute/path/to/gait-7b"
   }
 }

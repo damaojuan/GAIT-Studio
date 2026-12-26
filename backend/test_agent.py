@@ -37,6 +37,7 @@ class AgentTests(TestCase):
             TestClient(build_app("sqlite:///" + str(self.root / "data.db")))
         )
         self.service = self.client.app.state.agent
+        self.service.policy.configured = False
         self.service.folders["project"] = self.root
         self.payload = {
             "space": "project",
@@ -283,9 +284,7 @@ class AgentTests(TestCase):
         ):
             with self.assertRaises(ValueError):
                 local.path(name)
-        (self.root / "data.txt").write_text(
-            json.dumps({"password": uuid4().hex})
-        )
+        (self.root / "data.txt").write_text(json.dumps({"password": uuid4().hex}))
         with self.assertRaises(ValueError):
             local.read("data.txt")
         self.assertEqual(
@@ -300,6 +299,87 @@ class AgentTests(TestCase):
             ).status_code,
             422,
         )
+
+    def test_refine_corrects_only_unique_csv_column_and_links_steps(self):
+        (self.root / "data.csv").write_text(
+            "channel,amount\nweb,7\nstore,4", encoding="utf8"
+        )
+        self.model.side_effect = [
+            {"action": "csv", "path": "data.csv", "query": "Channel"},
+            ANSWER,
+        ]
+        self.service.policy.configured = True
+        with patch.object(
+            self.service.policy,
+            "predict",
+            return_value={
+                "probabilities": {
+                    "CONTINUE_MACRO": 0.1,
+                    "PAUSE_AND_REFINE": 0.7,
+                    "COMPRESS_AND_FINISH": 0.1,
+                    "EXPAND_READ_VERIFY": 0.1,
+                },
+                "latency_ms": 5,
+                "prompt_tokens": 412,
+            },
+        ):
+            self.start()
+            rows = self.wait("done")["events"]
+        self.assertTrue(rows[1]["decision"]["refined"])
+        self.assertEqual(rows[1]["state"], "failed")
+        self.assertEqual(rows[2]["args"]["query"], "channel")
+        self.assertEqual(rows[2]["parent_seq"], rows[1]["seq"])
+        self.assertEqual(json.loads(rows[2]["text"])["rows"], 2)
+        self.assertEqual(rows[2]["deps"], ["file:data.csv"])
+        self.assertEqual(self.model.call_count, 2)
+
+    def test_ambiguous_columns_require_clarification(self):
+        (self.root / "data.csv").write_text(
+            "channel,CHANNEL\nweb,store", encoding="utf8"
+        )
+        self.model.side_effect = [
+            {"action": "csv", "path": "data.csv", "query": "Channel"},
+            ANSWER,
+        ]
+        self.start()
+        rows = self.wait("done")["events"]
+        self.assertEqual(rows[1]["state"], "failed")
+        self.assertNotIn("refined", rows[1]["decision"])
+        self.assertEqual(rows[2]["type"], "answer")
+
+    def test_policy_mask_and_guided_read(self):
+        self.notes.write_text("row\n" * 141 + "last", encoding="utf8")
+        self.model.side_effect = [READ, ANSWER]
+        self.service.policy.configured = True
+        result = {
+            "probabilities": {
+                "CONTINUE_MACRO": 0.02,
+                "PAUSE_AND_REFINE": 0.03,
+                "COMPRESS_AND_FINISH": 0.80,
+                "EXPAND_READ_VERIFY": 0.15,
+            },
+            "latency_ms": 7,
+            "prompt_tokens": 450,
+        }
+        with patch.object(self.service.policy, "predict", return_value=result):
+            self.start()
+            rows = self.wait("done")["events"]
+        self.assertEqual(rows[1]["decision"]["action"], "EXPAND_READ_VERIFY")
+        self.assertEqual(rows[1]["decision"]["expanded"], 121)
+        self.assertTrue(rows[2]["automatic"])
+        self.assertIn("last", rows[2]["text"])
+        self.assertEqual(self.model.call_count, 2)
+
+    def test_policy_failure_does_not_forge_scores_or_apply(self):
+        self.service.policy.configured = True
+        self.model.side_effect = [READ, WRITE]
+        with patch.object(self.service.policy, "predict", side_effect=TimeoutError):
+            self.start()
+            decision = self.wait("approval")["events"][-1]["decision"]
+        self.assertEqual(decision["source"], "fallback")
+        self.assertEqual(decision["scores"], {})
+        self.assertTrue(decision["verified"])
+        self.assertEqual(self.notes.read_text(), "initial")
 
     def test_deduplicate_authorized_appworld_write(self):
         self.payload["space"] = "world:test"
@@ -323,6 +403,17 @@ class AgentTests(TestCase):
             rows = self.wait("done")["events"]
             self.assertEqual(world.run.call_count, 2)
             self.assertEqual(rows[-2]["reused"], rows[-3]["seq"])
+            self.assertEqual(rows[-2]["deps"], [str(rows[-3]["seq"])])
+            self.assertNotIn("reused", rows[-3])
+
+    def test_controller_boundary_priority_and_budget(self):
+        from .app.policy import allowed, boundary
+
+        self.assertEqual(boundary("failed", None, {}, 9, 70000), "error")
+        self.assertEqual(boundary("valid", None, None, 8, 10), "budget")
+        self.assertEqual(allowed("budget", 100), ("CONTINUE_MACRO",))
+        self.assertIn("COMPRESS_AND_FINISH", allowed("budget", 65000))
+        self.assertIsNone(boundary("valid", None, None, 1, 350))
 
     def test_numeric_answer_is_usable_text(self):
         for n in (0, 1740, 12.5):

@@ -1,0 +1,182 @@
+.aTop .gBadge,
+.gState,
+.gMark,
+.gCount,
+.gPanel header,
+.gCheck,
+.gPanel footer,
+.gRecap,
+.policyScore .between span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.aTop .gBadge {
+  color: var(--ink);
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+}
+.aTop .gBadge span {
+  margin: 0;
+  font-size: 12px;
+  color: var(--secondary);
+  font-weight: 400;
+}
+.aTop .gBadge:hover {
+  color: var(--accent);
+  background: var(--soft);
+}
+.gBadge i,
+.gState:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sub);
+}
+.gBadge.ready i,
+.gState.ready:before {
+  background: var(--valid);
+}
+.gBadge.fallback i,
+.gState.fallback:before {
+  background: var(--unknown);
+}
+.gBadge.configured i,
+.gState.configured:before,
+.gBadge.loading i,
+.gState.loading:before {
+  background: var(--accent);
+}
+.gBadge.loading i {
+  box-shadow: 0 0 0 4px var(--soft);
+}
+.gPanel {
+  display: grid;
+  gap: 15px;
+  line-height: 1.6;
+  color: var(--secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.gPanel header {
+  gap: 12px;
+}
+.gPanel header strong {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.gPanel small {
+  display: block;
+  font-size: 12px;
+  color: var(--sub);
+}
+.gMark {
+  border-radius: 13px;
+  width: 42px;
+  height: 42px;
+  color: var(--accent);
+  background: var(--soft);
+  justify-content: center;
+}
+.gState {
+  font-size: 12px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.gCount {
+  gap: 10px;
+  padding: 10px 13px;
+  background: var(--hover);
+  border-radius: 10px;
+  flex-wrap: wrap;
+}
+.gCount strong {
+  margin-left: auto;
+  color: var(--accent);
+}
+.gEntry,
+.policyScore.chosen,
+.gRecap {
+  color: var(--accent);
+}
+.gWarn,
+.gRecap strong {
+  color: var(--warn);
+}
+.gRecap {
+  font-size: 12px;
+  margin: 8px 0 12px;
+}
+.gCheck {
+  gap: 12px;
+}
+.gCheck button {
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 9px 13px;
+}
+.gPanel .policyView {
+  margin: 0;
+  background: var(--surface);
+}
+.gPanel footer {
+  font-size: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.gPanel footer svg,
+.decisionPeek svg {
+  flex-shrink: 0;
+}
+.aProof .gDeps {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.aProof .policyView,
+.aProof .policyScore .between {
+  line-height: 1.6;
+}
+.policyScore .between {
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.policyScore .between span:last-child {
+  flex-shrink: 0;
+}
+.agent .decisionPeek {
+  max-width: calc(100% - 22px);
+}
+@media (max-width: 830px) {
+  .aTop .gBadge span {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .aTop .gBadge {
+    font-size: 11px;
+    gap: 5px;
+    padding: 4px 7px;
+  }
+  .aTop .gBadge i {
+    width: 6px;
+    height: 6px;
+  }
+  .gCheck {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .gPanel {
+    gap: 12px;
+  }
+  .gPanel header {
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+}

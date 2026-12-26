@@ -113,7 +113,7 @@ test("AppWorld shows the selected instruction and Tab inserts only an editable d
   expect(turns).toBe(0);
 });
 
-test("DeepSeek is scoped to AppWorld and displays the executor receipt", async ({
+test("AppWorld keeps a separate DeepSeek preference and displays the executor receipt", async ({
   page,
 }) => {
   const cloud = "deepseek-flash";
